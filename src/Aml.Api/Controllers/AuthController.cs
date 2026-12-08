@@ -14,10 +14,13 @@ namespace Aml.Api.Controllers
     {
         private readonly AmlDbContext _db;
         private readonly JwtTokenService _tokenService;
-        public AuthController(AmlDbContext db, JwtTokenService tokenService) 
+        private readonly ILogger<AuthController> _logger;
+
+        public AuthController(AmlDbContext db, JwtTokenService tokenService, ILogger<AuthController> logger) 
         {
             _db = db;
             _tokenService = tokenService;
+            _logger = logger;
         }
 
 
@@ -27,17 +30,31 @@ namespace Aml.Api.Controllers
             var user = await _db.Users.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.UserName == request.UserName, ct);
 
-            if(user is null || !user.IsActive)
+
+            if(user is null)
+            {
+                _logger.LogWarning("Login failed: user not found | IP: {Ip}", HttpContext.Connection.RemoteIpAddress);
                 return Unauthorized("Invalid credentials");
+            }
+
+            if(!user.IsActive)
+            {
+                _logger.LogWarning("Login failed for {UserName}: user is inactive | IP: {Ip}", user.UserName, HttpContext.Connection.RemoteIpAddress);
+                return Unauthorized("Invalid credentials");
+            }
 
             var hasher = new PasswordHasher<User>();
             var result = hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
 
             if(result == PasswordVerificationResult.Failed)
+            {
+                _logger.LogWarning("Login failed for {UserName}: invalid password | IP: {Ip}", user.UserName, HttpContext.Connection.RemoteIpAddress);
                 return Unauthorized("Invalid credentials");
+            }
 
             var token = _tokenService.CreateToken(user);
 
+            _logger.LogInformation("Login successful for {UserName}", user.UserName);
             return Ok(new { token, userName = user.UserName, role = user.Role.ToString()});
         }
     }

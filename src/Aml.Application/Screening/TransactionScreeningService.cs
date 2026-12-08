@@ -1,5 +1,6 @@
 ﻿using Aml.Application.RulesAbstractions;
 using Aml.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 
 namespace Aml.Application.Screening
@@ -26,16 +27,20 @@ namespace Aml.Application.Screening
     public class TransactionScreeningService
     {
         private readonly IEnumerable<ITransactionRule> _rules;
+        private readonly ILogger<TransactionScreeningService> _logger;
 
-        public TransactionScreeningService(IEnumerable<ITransactionRule> rules)
+        public TransactionScreeningService(IEnumerable<ITransactionRule> rules, ILogger<TransactionScreeningService> logger)
         {
             _rules = rules;
+            _logger = logger;
             
         }
 
 
         public ScreeningResult Screening(RuleContext context)
         {
+            _logger.LogInformation("Screening started for transaction {TransactionId}", context.Transaction?.Id);
+
             List<RuleEvaluation> ruleEvaluations = new List<RuleEvaluation>();
             decimal totalScore = 0;
 
@@ -55,6 +60,9 @@ namespace Aml.Application.Screening
                 {
                     if (rule.Type == RuleType.Hard) hardTriggered = true;
                     if (rule.Type == RuleType.Typology) typologyTriggered = true;
+
+                    _logger.LogInformation("Rule {RuleCode} triggered for transaction {TransactionId}",
+                        rule.Code, context.Transaction?.Id);
                 }
 
                 if (rule.Type == RuleType.Scoring && result.Triggered)
@@ -63,17 +71,21 @@ namespace Aml.Application.Screening
                 }
 
                 ruleEvaluations.Add(new RuleEvaluation(rule.Code, result, rule.Type));
-
-
             }
 
 
             bool shouldBlock = hardTriggered || typologyTriggered || totalScore >= ScreeningThresholds.ScoringScoreThreshold;
 
+            if (shouldBlock)
+            {
+                _logger.LogWarning("Transaction {TransactionId} blocked", context.Transaction?.Id);
+            }
+
+            _logger.LogInformation("Screening ended for transaction {TransactionId} | Blocked: {Blocked} | Score: {Score}",
+                context.Transaction?.Id, shouldBlock, totalScore);
+
             return new ScreeningResult(shouldBlock, totalScore, ruleEvaluations, hardTriggered, typologyTriggered);
         }
-
-
 
     }
 }

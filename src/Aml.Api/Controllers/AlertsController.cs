@@ -18,12 +18,15 @@ namespace Aml.Api.Controllers
         private readonly AmlDbContext _db;
         private readonly IAuditService _audit;
         private readonly IReferenceDataCache _cache;
+        private readonly ILogger<AlertsController> _logger;
 
-        public AlertsController(AmlDbContext db, IAuditService audit, IReferenceDataCache cache)
+
+        public AlertsController(AmlDbContext db, IAuditService audit, IReferenceDataCache cache, ILogger<AlertsController> logger)
         {
             _db = db;
             _audit = audit;
             _cache = cache;
+            _logger = logger;
         }
 
 
@@ -121,10 +124,18 @@ namespace Aml.Api.Controllers
             if(alert is null) return NotFound();
 
             if(alert.Status != AlertStatus.UnderReview)
+            {
+                _logger.LogWarning("Alert {AlertId} resolve rejected: current status {AlertStatus} | requested by {UserName}",
+                    alert.Id, alert.Status, userName);
                 return Conflict($"Alert {id} must be taken to review first (current status: {alert.Status})");
+            }
 
             if(alert.AssignedTo != userName)
+            {
+                _logger.LogWarning("Alert {AlertId} resolve rejected: assigned to {AlertAssignedTo} | requested by {UserName}",
+                    alert.Id, alert.AssignedTo, userName);
                 return Conflict($"Alert {id} is assigned to {alert.AssignedTo}");
+            }
 
             var oldStatus = alert.Status;
 
@@ -170,7 +181,6 @@ namespace Aml.Api.Controllers
                 }
             }
 
-
                 await _db.SaveChangesAsync(ct);
 
             await _audit.LogAsync(
@@ -182,6 +192,9 @@ namespace Aml.Api.Controllers
                 newValue: $"status: {alert.Status}; comment: {request.Comment}",
                 ct: ct);
 
+
+            _logger.LogInformation("Alert {AlertId} is resolved by {UserName} | Status: {AlertStatus}", 
+                alert.Id, userName, alert.Status);
 
             return Ok(new { alert.Id, status = alert.Status.ToString(), alert.ResolvedAt}); 
         }
@@ -197,8 +210,14 @@ namespace Aml.Api.Controllers
             var alert = await _db.Alerts.FirstOrDefaultAsync(a => a.Id == id, ct);
             if(alert is null) return NotFound();
 
+
             if(alert.Status != AlertStatus.New)
+            {
+                _logger.LogWarning("Alert {AlertId} take to review rejected: current status {AlertStatus} | requested by {UserName}",
+                    alert.Id, alert.Status, userName);
                 return Conflict($"Alert {id} is already in status {alert.Status}");
+            }
+
 
             alert.Status = AlertStatus.UnderReview;
             alert.AssignedTo = userName;
@@ -208,10 +227,11 @@ namespace Aml.Api.Controllers
             await _audit.LogAsync(userName, AuditAction.AlertTakenToReview, nameof(Alert), alert.Id,
                 oldValue: AlertStatus.New.ToString(), newValue: AlertStatus.UnderReview.ToString(), ct);
 
+            _logger.LogInformation("Alert {AlertId} is taken to review by {UserName}", alert.Id, userName);
+
             return Ok(new { alert.Id, status = alert.Status.ToString(), alert.AssignedTo });
 
         }
 
     }
 }
-

@@ -3,6 +3,7 @@ using Aml.Application.RulesAbstractions;
 using Aml.Domain.Entities;
 using Aml.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 
 namespace Aml.Infrastructure
@@ -11,11 +12,14 @@ namespace Aml.Infrastructure
     {
         private readonly AmlDbContext _db;
         private readonly IReferenceDataCache _dataCache;
+        private readonly ILogger<EfRuleContextBuilder> _logger;
 
-        public EfRuleContextBuilder(AmlDbContext db, IReferenceDataCache dataCache)
+
+        public EfRuleContextBuilder(AmlDbContext db, IReferenceDataCache dataCache, ILogger<EfRuleContextBuilder> logger)
         {
             _db = db;
             _dataCache = dataCache;
+            _logger = logger;
         }
 
         public async Task<RuleContext> BuildAsync(Transaction transaction, DateTime evaluationTime, CancellationToken ct)
@@ -70,10 +74,23 @@ namespace Aml.Infrastructure
             var merchant = transaction.MerchantId is int mId
                 ? _dataCache.GetMerchant(mId)
                 : null;
+
+            if(transaction.MerchantId is not null && merchant is null)
+            {
+                _logger.LogWarning("Merchant not found in cache for ID: {MerchantId}", transaction.MerchantId);
+            }
+
             var merchantCountryRisk = ComputeCountryRisk(merchant?.CountryId);
+            
+            if(merchant is not null && _dataCache.GetMccCode(merchant.MccId) is null)
+            {
+                _logger.LogWarning("Merchant {MerchantId} has no MCC code", merchant.Id);
+            }
+
             var merchantCategoryRisk = merchant is null
                 ? null
                 : _dataCache.GetMccCode(merchant.MccId)?.RiskLevel;
+
 
             var clientFacts = new ClientFacts
             {
@@ -82,7 +99,6 @@ namespace Aml.Infrastructure
                 ClientAge = ComputeClientAge(evaluationTime, client.DateOfBirth),
                 ClientId = client.Id
             };
-
 
 
             var accountActivities = accounts
@@ -131,6 +147,12 @@ namespace Aml.Infrastructure
             if(countryId is null) return null;
 
             var country = _dataCache.GetCountry(countryId.Value);
+
+            if(country is null)
+            {
+                _logger.LogWarning("Country not found in cache for ID: {CountryId}", countryId.Value);
+            }
+
             return country is null ? null
                 : new CountryRiskInfo(country.RiskLevel, country.FatfListed);
         }

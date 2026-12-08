@@ -1,11 +1,13 @@
 ﻿using Aml.Application;
 using Aml.Application.RulesAbstractions;
+using Aml.Application.Screening;
 using Aml.Domain;
 using Aml.Domain.Entities;
 using Aml.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 
 namespace Aml.Infrastructure
@@ -22,10 +24,13 @@ namespace Aml.Infrastructure
 
         private RuleSettings _ruleSettings = new();
         private IReadOnlyList<Rule> _activeRules = new List<Rule>();
-        
-        public EfReferenceDataCache(IServiceScopeFactory scopeFactory, IConfiguration configuration)
+
+        private readonly ILogger<EfReferenceDataCache> _logger;
+
+        public EfReferenceDataCache(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<EfReferenceDataCache> logger)
         {            
             _scopeFactory = scopeFactory;
+            _logger = logger;
 
             var code = configuration["Aml:HomeCountryCode"];
             if(string.IsNullOrWhiteSpace(code))
@@ -84,8 +89,9 @@ namespace Aml.Infrastructure
                     parameters = JsonSerializer.Deserialize<Dictionary<string, decimal>>(activeRule.ParametersJson)
                     ?? new Dictionary<string, decimal>(); 
                 }
-                catch(JsonException)
+                catch(JsonException ex)
                 {
+                    _logger.LogWarning(ex, "Invalid ParametersJson for rule {RuleCode}, fallback used", activeRule.RuleCode);
                     parameters = new Dictionary<string, decimal>();
                 }
 
@@ -104,6 +110,8 @@ namespace Aml.Infrastructure
             _ruleSettings = new RuleSettings(settingsByRuleCode);
             _activeRules = activeRules;
 
+            _logger.LogInformation("Cache refreshed: {Countries} countries, {Merchants} merchants, {Rules} active rules", 
+                _countries.Count, _merchants.Count, activeRules.Count);
         }
 
         

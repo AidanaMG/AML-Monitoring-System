@@ -26,6 +26,10 @@ namespace Aml.Api.Controllers
             [FromQuery] int pageSize = 50,
             CancellationToken ct = default)
         {
+
+            if (page < 1) page = 1;
+            if (pageSize is < 1 or > 200) pageSize = 50;
+
             var logQuery = _db.AuditLogs.AsNoTracking();
 
             if(entityId is not null)

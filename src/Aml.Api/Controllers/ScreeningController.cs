@@ -21,19 +21,23 @@ namespace Aml.Api.Controllers
         private readonly IAlertRepository _alerts;
         private readonly IAuditService _audit;
 
+        private readonly ILogger<ScreeningController> _logger;
+
 
         public ScreeningController(
             AmlDbContext db,
             IRuleContextBuilder builder,
             TransactionScreeningService service,
             IAlertRepository alerts,
-            IAuditService audit)
+            IAuditService audit,
+            ILogger<ScreeningController> logger)
         {
             _db = db;
             _builder = builder;
             _service = service;
             _alerts = alerts;
             _audit = audit;
+            _logger = logger;
         }
 
 
@@ -101,6 +105,9 @@ namespace Aml.Api.Controllers
                 }
 
                 await _db.SaveChangesAsync(ct);
+
+                _logger.LogWarning("Client {ClientId} blocked | Alert: {AlertId} | Transaction: {TransactionId}",
+                    clientId, alertId, transaction.Id);
 
             }
 

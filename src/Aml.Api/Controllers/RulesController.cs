@@ -18,15 +18,18 @@ namespace Aml.Api.Controllers
         private readonly AmlDbContext _db;
         private readonly IAuditService _auditService;
         private readonly IReferenceDataCache _referenceDataCache;
+        private readonly ILogger<RulesController> _logger;
 
         public RulesController(
             AmlDbContext db,
             IAuditService auditService,
-            IReferenceDataCache referenceDataCache)
+            IReferenceDataCache referenceDataCache,
+            ILogger<RulesController> logger)
         {
             _db = db;
             _auditService = auditService;
             _referenceDataCache = referenceDataCache;
+            _logger = logger;
         }
 
 
@@ -69,7 +72,7 @@ namespace Aml.Api.Controllers
 
             if(request.Weight is not null)
             {
-                if(request.Weight < 0 || request.Weight > 100) return BadRequest("Weight must be between 0 and 100");
+                if(request.Weight < 0 || request.Weight > 100) return BadRequest("Weight must be between 0 and 100"); 
 
                 changes.Add($"weight: {rule.Weight} -> {request.Weight.Value}");
 
@@ -85,7 +88,7 @@ namespace Aml.Api.Controllers
                 }
                 catch (JsonException)
                 {
-                    return BadRequest("Invalid ParametersJson");
+                    return BadRequest("Invalid ParametersJson"); 
                 }
 
                 changes.Add($"parametersJson: {rule.ParametersJson} -> {request.ParametersJson}");
@@ -108,6 +111,9 @@ namespace Aml.Api.Controllers
             if(newValue.Length > 1000) newValue = newValue[..997] + "...";
 
             await _db.SaveChangesAsync(ct);
+
+            _logger.LogInformation("Rule {RuleId} updated by {User} | Changes: {Changes}", rule.Id, userName, newValue);
+
             await _auditService.LogAsync(userName, AuditAction.RuleUpdated, nameof(Rule), rule.Id, oldValue: null, newValue: newValue, ct);
             await _referenceDataCache.RefreshAsync(ct); 
 
