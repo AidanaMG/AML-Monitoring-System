@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Aml.Infrastructure.Migrations
 {
     [DbContext(typeof(AmlDbContext))]
-    [Migration("20261020171418_InitialCreate")]
+    [Migration("20261204124801_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
