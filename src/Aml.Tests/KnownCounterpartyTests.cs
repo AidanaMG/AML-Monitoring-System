@@ -58,7 +58,7 @@ namespace Aml.Tests
         public void Create_NullName_ThrowArgumentException()
         {
             var exception = Assert.Throws<ArgumentException>(() =>
-                KnownCounterparty.Create(null, CounterpartyType.Gambling, null, DateTime.UtcNow));
+                KnownCounterparty.Create(null!, CounterpartyType.Gambling, null, DateTime.UtcNow));
 
             Assert.Equal("name", exception.ParamName);
         }
