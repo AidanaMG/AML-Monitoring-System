@@ -3,7 +3,8 @@ using System.Net.Http.Json;
 
 namespace Aml.IntegrationTests
 {
-    public class AuthTests : IClassFixture<ApiFactory>
+    [Collection("Api")]
+    public class AuthTests
     {
         private readonly HttpClient _client;
 
