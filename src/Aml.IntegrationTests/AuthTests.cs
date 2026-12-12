@@ -20,5 +20,27 @@ namespace Aml.IntegrationTests
 
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
+
+
+        [Fact]
+        public async Task Login_CorrectPassword_ReturnToken()
+        {
+            var response = await _client.PostAsJsonAsync("/api/auth/login",
+                new { userName = "Administrator", password = "Admin123!" });
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("token", body);
+        }
+
+
+        [Fact]
+        public async Task GetAlerts_WithoutToken_Return401()
+        {
+            var response = await _client.GetAsync("/api/alerts");
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
     }
 }
