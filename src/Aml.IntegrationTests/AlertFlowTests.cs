@@ -36,94 +36,7 @@ namespace Aml.IntegrationTests
         public async Task Watchlist_Client_Blocked_Then_FalsePositive_Restores()
         {
             // DATA
-            int txId, clientId;
-
-            using (var scope = _factory.Services.CreateScope())
-            {
-                var db = scope.ServiceProvider.GetRequiredService<AmlDbContext>();
-
-                var country = await db.Countries.OrderBy(c => c.Id).FirstAsync();
-                
-                var client = new Client {
-                    Id = 0,
-                    Name = "Name",
-                    Surname = "Surname",
-                    Patronymic = "Patronymic",
-                    Iin = "000000000000",
-                    Status = ClientStatus.Active,
-                    DateOfBirth = new DateTime(1990, 1, 1),
-                    Citizenship = "Kazakhstan",
-                    CountryId = country.Id,
-                    Address = "Test street",
-                    PhoneNumber = "+77777777777",
-                    RiskLevel = RiskLevel.Medium,
-                    JoinDate = DateTime.Now,
-                    PepStatus = PepStatus.NonPep,
-                    PepPosition = null,
-                    PepSince = null,
-                    IsFlagged = false,
-                    ScoringValue = 0,
-                    ScoringRole = null
-                };
-
-                db.Clients.Add(client);
-                await db.SaveChangesAsync();
-
-                var account = new Account {
-                    Id = 0,
-                    ClientId = client.Id,
-                    Type = AccountType.Card,
-                    AccountNumber = "KZTEST001",
-                    Currency = "KZT",
-                    Balance = 1000,
-                    Status = AccountStatus.Active,
-                    CreatedAt = DateTime.Now,
-                    CardNumber = "1234567890123456"
-                }; 
-
-                db.Accounts.Add(account);
-                await db.SaveChangesAsync();
-
-                var transaction = new Transaction {
-                    Id = 0,
-                    Type = TransactionType.Salary,
-                    Direction = TransactionDirection.Credit,
-                    Status = TransactionStatus.Pending,
-                    Amount = 100_000,
-                    AmountKzt = 100_000,
-                    Currency = account.Currency,
-                    TransactionDate = DateTime.Now,
-                    TransactionCountryId = null,
-                    FromAccountId = null,
-                    FromAccountNumber = null,
-                    FromCardNumber = null,
-                    ToAccountId = account.Id,
-                    ToAccountNumber = account.AccountNumber,
-                    ToCardNumber = account.CardNumber,
-                    CounterpartyBank = "TestBank",
-                    CounterpartyCountryId = null,
-                    MerchantId = null,
-                    MerchantName = null,
-                    CounterpartyName = "TestEmployer",
-                    IsFlagged = false
-                }; 
-                db.Transactions.Add(transaction);
-                await db.SaveChangesAsync();
-
-                var watchlist = new WatchList {
-                    ClientId = client.Id,
-                    ListType = ListType.WorldSanctions,
-                    Source = "OFAC",
-                    Reason = "Sanctions list match",
-                    AddedDate = DateTime.Now,
-                    AddedBy = "U.S. Department of the State"
-                };
-                db.WatchLists.Add(watchlist);
-                await db.SaveChangesAsync();
-
-                txId = transaction.Id;
-                clientId = client.Id;
-            }
+            var (clientId, txId) = await CreateClientWithTransaction(onWatchlist: true);
 
             // SCREENING AS ADMIN
             await LoginAs("Administrator", "Admin123!");
@@ -170,6 +83,103 @@ namespace Aml.IntegrationTests
                 Assert.Equal(ClientStatus.Active, client.Status);
                 Assert.False(client.IsFlagged);
             }
+        }
+
+
+        private async Task<(int clientId, int txId)> CreateClientWithTransaction(bool onWatchlist)
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AmlDbContext>();
+
+            var country = await db.Countries.OrderBy(c => c.Id).FirstAsync();
+
+            var client = new Client
+            {
+                Id = 0,
+                Name = "Name",
+                Surname = "Surname",
+                Patronymic = "Patronymic",
+                Iin = "000000000000",
+                Status = ClientStatus.Active,
+                DateOfBirth = new DateTime(1990, 1, 1),
+                Citizenship = "Kazakhstan",
+                CountryId = country.Id,
+                Address = "Test street",
+                PhoneNumber = "+77777777777",
+                RiskLevel = RiskLevel.Medium,
+                JoinDate = DateTime.Now,
+                PepStatus = PepStatus.NonPep,
+                PepPosition = null,
+                PepSince = null,
+                IsFlagged = false,
+                ScoringValue = 0,
+                ScoringRole = null
+            };
+
+            db.Clients.Add(client);
+            await db.SaveChangesAsync();
+
+            var account = new Account
+            {
+                Id = 0,
+                ClientId = client.Id,
+                Type = AccountType.Card,
+                AccountNumber = "KZTEST001",
+                Currency = "KZT",
+                Balance = 1000,
+                Status = AccountStatus.Active,
+                CreatedAt = DateTime.Now,
+                CardNumber = "1234567890123456"
+            };
+
+            db.Accounts.Add(account);
+            await db.SaveChangesAsync();
+
+            var transaction = new Transaction
+            {
+                Id = 0,
+                Type = TransactionType.Salary,
+                Direction = TransactionDirection.Credit,
+                Status = TransactionStatus.Pending,
+                Amount = 100_000,
+                AmountKzt = 100_000,
+                Currency = account.Currency,
+                TransactionDate = DateTime.Now,
+                TransactionCountryId = null,
+                FromAccountId = null,
+                FromAccountNumber = null,
+                FromCardNumber = null,
+                ToAccountId = account.Id,
+                ToAccountNumber = account.AccountNumber,
+                ToCardNumber = account.CardNumber,
+                CounterpartyBank = "TestBank",
+                CounterpartyCountryId = null,
+                MerchantId = null,
+                MerchantName = null,
+                CounterpartyName = "TestEmployer",
+                IsFlagged = false
+            };
+            db.Transactions.Add(transaction);
+            await db.SaveChangesAsync();
+
+            if(onWatchlist)
+            {
+                var watchlist = new WatchList
+                {
+                    ClientId = client.Id,
+                    ListType = ListType.WorldSanctions,
+                    Source = "OFAC",
+                    Reason = "Sanctions list match",
+                    AddedDate = DateTime.Now,
+                    AddedBy = "U.S. Department of the State"
+                };
+               
+                db.WatchLists.Add(watchlist);
+                await db.SaveChangesAsync();
+            }
+
+            await db.SaveChangesAsync();
+            return (client.Id, transaction.Id);
         }
     }
 }
