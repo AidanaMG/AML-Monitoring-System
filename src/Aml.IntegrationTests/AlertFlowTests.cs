@@ -133,7 +133,7 @@ namespace Aml.IntegrationTests
 
 
         [Fact]
-        public async Task AlertResolve_AnotherOfficer_ReturnConflict()
+        public async Task AlertResolve_AnotherOfficer_ReturnsConflict()
         {
             var user = new User
             {

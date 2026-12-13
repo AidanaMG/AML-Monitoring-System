@@ -27,7 +27,7 @@ namespace Aml.IntegrationTests
 
 
         [Fact]
-        public async Task Screening_AsOfficer_Return403()
+        public async Task Screening_AsOfficer_Returns403()
         {
             await LoginAs("ComplianceOfficer", "Officer123!");
 

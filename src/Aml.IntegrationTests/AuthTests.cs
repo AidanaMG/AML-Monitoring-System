@@ -14,7 +14,7 @@ namespace Aml.IntegrationTests
         }
 
         [Fact]
-        public async Task Login_WrongPassword_Return401()
+        public async Task Login_WrongPassword_Returns401()
         {
             var response = await _client.PostAsJsonAsync("/api/auth/login",
                 new { userName = "Administrator", password = "wrong"});
@@ -24,7 +24,7 @@ namespace Aml.IntegrationTests
 
 
         [Fact]
-        public async Task Login_CorrectPassword_ReturnToken()
+        public async Task Login_CorrectPassword_ReturnsToken()
         {
             var response = await _client.PostAsJsonAsync("/api/auth/login",
                 new { userName = "Administrator", password = "Admin123!" });
@@ -37,7 +37,7 @@ namespace Aml.IntegrationTests
 
 
         [Fact]
-        public async Task GetAlerts_WithoutToken_Return401()
+        public async Task GetAlerts_WithoutToken_Returns401()
         {
             var response = await _client.GetAsync("/api/alerts");
 
