@@ -3,6 +3,7 @@ using Aml.Domain.Enums;
 using Aml.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.OpenApi;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -85,6 +86,28 @@ namespace Aml.IntegrationTests
             }
         }
 
+
+        [Fact]
+        public async Task CleanClient_NotBlocked_NoAlert()
+        {
+            var (clientId, txId) = await CreateClientWithTransaction(onWatchlist: false);
+
+            await LoginAs("Administrator", "Admin123!");
+            var screeningResponse = await _client.PostAsync($"/api/screening/{txId}", null);
+            Assert.Equal(HttpStatusCode.OK, screeningResponse.StatusCode);
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AmlDbContext>();
+
+            Assert.Equal(0, await db.Alerts.CountAsync(a => a.TransactionId == txId));
+            var client = await db.Clients.FirstAsync(c => c.Id == clientId);
+            var account = await db.Accounts.FirstAsync(a => a.ClientId == clientId);
+            var transaction = await db.Transactions.FirstAsync(t => t.Id == txId);
+            
+            Assert.Equal(ClientStatus.Active, client.Status);
+            Assert.Equal(AccountStatus.Active, account.Status);
+            Assert.Equal(TransactionStatus.Pending, transaction.Status);
+        }
 
         private async Task<(int clientId, int txId)> CreateClientWithTransaction(bool onWatchlist)
         {
