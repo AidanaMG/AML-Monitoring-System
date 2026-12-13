@@ -3,7 +3,6 @@ using Aml.Domain.Enums;
 using Aml.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.OpenApi;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -108,6 +107,24 @@ namespace Aml.IntegrationTests
             Assert.Equal(AccountStatus.Active, account.Status);
             Assert.Equal(TransactionStatus.Pending, transaction.Status);
         }
+
+
+        [Fact]
+        public async Task Screening_Twice_CreatesOneAlert()
+        {
+            var (_, txId) = await CreateClientWithTransaction(onWatchlist: true);
+
+            await LoginAs("Administrator", "Admin123!");
+            await _client.PostAsync($"/api/screening/{txId}", null);
+            await _client.PostAsync($"/api/screening/{txId}", null);
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AmlDbContext>();
+
+            Assert.Equal(1, await db.Alerts.CountAsync(a => a.TransactionId == txId));
+
+        }
+
 
         private async Task<(int clientId, int txId)> CreateClientWithTransaction(bool onWatchlist)
         {
