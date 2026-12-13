@@ -1,6 +1,7 @@
 ﻿using Aml.Domain.Entities;
 using Aml.Domain.Enums;
 using Aml.Infrastructure;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
@@ -116,7 +117,12 @@ namespace Aml.IntegrationTests
 
             await LoginAs("Administrator", "Admin123!");
             await _client.PostAsync($"/api/screening/{txId}", null);
+            var screeningResponse = await _client.PostAsync($"/api/screening/{txId}", null);
+            Assert.Equal(HttpStatusCode.OK, screeningResponse.StatusCode);
+           
             await _client.PostAsync($"/api/screening/{txId}", null);
+            var screeningSecondResponse = await _client.PostAsync($"/api/screening/{txId}", null);
+            Assert.Equal(HttpStatusCode.OK, screeningSecondResponse.StatusCode);
 
             using var scope = _factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AmlDbContext>();
@@ -125,6 +131,41 @@ namespace Aml.IntegrationTests
 
         }
 
+
+        [Fact]
+        public async Task AlertResolve_AnotherOfficer_ReturnConflict()
+        {
+            var user = new User
+            {
+                UserName = "AnotherOfficer",
+                PasswordHash = new PasswordHasher<User>().HashPassword(null!, "AnotherOfficer123!"),
+                Role = UserRole.Officer,
+                IsActive = true,
+                CreatedAt = DateTime.Now
+            };
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AmlDbContext>();
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+
+            var (clientId, txId) = await CreateClientWithTransaction(onWatchlist: true);
+            await LoginAs("Administrator", "Admin123!");
+            var screeningResponse = await _client.PostAsync($"/api/screening/{txId}", null);
+            Assert.Equal(HttpStatusCode.OK, screeningResponse.StatusCode);
+
+            var alert = await db.Alerts.FirstAsync(a => a.TransactionId == txId);
+            int alertId = alert.Id;
+
+            await LoginAs("ComplianceOfficer", "Officer123!");
+            var takeResponse = await _client.PatchAsync($"/api/alerts/{alertId}/take", null);
+            Assert.Equal(HttpStatusCode.OK, takeResponse.StatusCode);
+
+            await LoginAs("AnotherOfficer", "AnotherOfficer123!");
+            var resolveResponse = await _client.PatchAsJsonAsync($"/api/alerts/{alertId}/resolve",
+                new { status = "FalsePositive", comment = "test" });
+            Assert.Equal(HttpStatusCode.Conflict, resolveResponse.StatusCode);
+
+        }
 
         private async Task<(int clientId, int txId)> CreateClientWithTransaction(bool onWatchlist)
         {
@@ -218,7 +259,6 @@ namespace Aml.IntegrationTests
                 await db.SaveChangesAsync();
             }
 
-            await db.SaveChangesAsync();
             return (client.Id, transaction.Id);
         }
     }
