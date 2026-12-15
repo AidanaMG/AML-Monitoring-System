@@ -7,8 +7,9 @@ namespace Aml.IntegrationTests
 {
     public class ApiFactory : WebApplicationFactory<Program>
     {
-        private const string TestConnectionString = 
-            "Server=localhost\\MSSQLSERVER01;Database=AmlTestDb;Trusted_Connection=True;TrustServerCertificate=True;";
+        private static readonly string TestConnectionString =
+            Environment.GetEnvironmentVariable("TEST_CONNECTION")
+            ?? "Server=localhost\\MSSQLSERVER01;Database=AmlTestDb;Trusted_Connection=True;TrustServerCertificate=True;";
 
         public ApiFactory()
         {
