@@ -232,7 +232,7 @@ namespace Aml.Api.Controllers
 
             await _audit.LogAsync(userName, AuditAction.AlertTakenToReview, nameof(Alert), alert.Id,
                 oldValue: AlertStatus.New.ToString(), newValue: AlertStatus.UnderReview.ToString(), ct);
-            
+
             await auditTransaction.CommitAsync(ct);
 
             _logger.LogInformation("Alert {AlertId} is taken to review by {UserName}", alert.Id, userName);
