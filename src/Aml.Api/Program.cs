@@ -59,6 +59,7 @@ try
         });
     });
 
+    builder.Services.AddProblemDetails();
 
     builder.Services.AddScoped<IRuleContextBuilder, EfRuleContextBuilder>();
     builder.Services.AddScoped<IAlertRepository, EfAlertRepository>();
@@ -108,6 +109,8 @@ try
     });
 
     var app = builder.Build();
+
+    app.UseExceptionHandler();
 
     using (var scope = app.Services.CreateScope())
     {

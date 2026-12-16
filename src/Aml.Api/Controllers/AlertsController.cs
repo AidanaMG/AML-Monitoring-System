@@ -163,7 +163,7 @@ namespace Aml.Api.Controllers
                         client.IsFlagged = false;
                     }
 
-                    if(account is not null)
+                    if (account is not null)
                     {
                         account.Status = AccountStatus.Active;
                     }
@@ -181,7 +181,9 @@ namespace Aml.Api.Controllers
                 }
             }
 
-                await _db.SaveChangesAsync(ct);
+
+            await using var auditTransaction = await _db.Database.BeginTransactionAsync(ct);
+            await _db.SaveChangesAsync(ct);
 
             await _audit.LogAsync(
                 userName: userName,
@@ -192,9 +194,11 @@ namespace Aml.Api.Controllers
                 newValue: $"status: {alert.Status}; comment: {request.Comment}",
                 ct: ct);
 
+            await auditTransaction.CommitAsync(ct);
 
             _logger.LogInformation("Alert {AlertId} is resolved by {UserName} | Status: {AlertStatus}", 
                 alert.Id, userName, alert.Status);
+
 
             return Ok(new { alert.Id, status = alert.Status.ToString(), alert.ResolvedAt}); 
         }
@@ -222,12 +226,17 @@ namespace Aml.Api.Controllers
             alert.Status = AlertStatus.UnderReview;
             alert.AssignedTo = userName;
 
+
+            await using var auditTransaction = await _db.Database.BeginTransactionAsync(ct);
             await _db.SaveChangesAsync(ct);
 
             await _audit.LogAsync(userName, AuditAction.AlertTakenToReview, nameof(Alert), alert.Id,
                 oldValue: AlertStatus.New.ToString(), newValue: AlertStatus.UnderReview.ToString(), ct);
 
+            await auditTransaction.CommitAsync(ct);
+
             _logger.LogInformation("Alert {AlertId} is taken to review by {UserName}", alert.Id, userName);
+
 
             return Ok(new { alert.Id, status = alert.Status.ToString(), alert.AssignedTo });
 
