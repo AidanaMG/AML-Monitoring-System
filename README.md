@@ -2,7 +2,9 @@
 
 Transaction monitoring for a bank. A pending operation is checked by a set of rules against the client's history, an alert with the triggered checks is created, and a compliance officer makes the final decision.
 
-`.NET 10` · `ASP.NET Core` · `EF Core` · `SQL Server` · `Blazor` · `xUnit`
+`.NET 10` · `ASP.NET Core Web API` · `EF Core` · `SQL Server` · `Blazor` · `xUnit` · `Serilog` · `Docker` · `GitHub Actions`
+
+![Tests](https://github.com/AidanaMG/AML-Monitoring-System/actions/workflows/tests.yml/badge.svg)
 
 UI is in English. The domain is a Kazakhstani bank (AIFC, local MCC and counterparty lists).
 
@@ -17,6 +19,7 @@ UI is in English. The domain is a Kazakhstani bank (AIFC, local MCC and counterp
 | `Aml.AdminPanel` | Blazor UI for officers and admins | calls the API |
 | `Aml.Simulator` | Synthetic clients and transactions | Domain, Application, Infrastructure |
 | `Aml.Tests` | xUnit tests for rules and screening logic | Application, Domain |
+| `Aml.IntegrationTests` | xUnit tests for the API: auth, access control, alert workflow (real SQL Server) | Api |
 
 Rules don't know about the database. They work on a prepared `RuleContext`, so they are unit-tested without SQL Server. The infrastructure layer stays thin: it only loads data and computes time windows.
 
@@ -75,6 +78,9 @@ If any rule type blocks the transaction, the transaction, account and client sta
 - **Audit trail.** Every officer decision, screening run and rule update is written to `AuditLog` with the user and old/new values. In AML this is a regulatory requirement.
 - **Roles and alert workflow.** JWT with `Officer` and `Admin` roles. An alert goes `New → UnderReview → Blocked | FalsePositive`. Only the officer who took an alert can resolve it. A false positive restores the client, account and transaction, unless the client has other open alerts. Admin manages rules, runs screening and sees the audit log.
 - **Idempotent screening.** Re-screening a transaction with an open alert reuses that alert instead of creating a duplicate.
+- **Logging.** Serilog writes to the console and a daily file (logs/). Key events are logged: screening results, triggered rules, officer decisions, failed logins. Passwords and comments are never logged.
+- **Atomic decisions.** An alert state change and its audit record are saved in one DB transaction: if the audit write fails, the decision is rolled back.
+- **Error handling.** A global exception handler returns a short 500 response to the client; the full error with stack trace goes to the logs.
 
 ## API
 
@@ -91,6 +97,27 @@ If any rule type blocks the transaction, the transaction, account and client sta
 | POST | `/api/screening/{transactionId}` | admin | Run screening for a transaction |
 
 ## Quick start
+
+### Run with Docker (no local SQL Server needed)
+
+Requirements: Docker.
+
+```bash
+docker compose up --build
+```
+
+Swagger: http://localhost:8080/swagger. The API applies migrations on startup. On a repeated start it may take 1-2 minutes while the database recovers.
+
+Demo data (run from `Aml/src/Aml.Simulator`, PowerShell):
+
+```powershell
+$env:ConnectionStrings__AmlDb = "Server=localhost,14330;Database=AmlDb;User Id=sa;Password=Demo_Passw0rd!;TrustServerCertificate=True;"
+dotnet run
+```
+
+Passwords in `docker-compose.yml` are for demonstration only.
+
+### Manual
 
 Requirements: .NET 10 SDK, SQL Server.
 
@@ -118,13 +145,23 @@ dotnet run
 # Tests
 cd ../Aml.Tests
 dotnet test
+
+# Integration tests (need SQL Server; connection string via TEST_CONNECTION or the default in ApiFactory)
+cd ../Aml.IntegrationTests
+dotnet test
 ```
 
-To screen a transaction, get an id from the database (e.g. `SELECT t.Id, a.ClientId
+CI runs all tests on SQL Server in a container.
+
+To screen a transaction, get an id from the database, log in as admin and call `POST /api/screening/{transactionId}`:
+
+```sql
+SELECT t.Id, a.ClientId
 FROM Transactions t
 JOIN Accounts a ON t.FromAccountId = a.Id OR t.ToAccountId = a.Id
 WHERE t.Status = 2
-ORDER BY a.ClientId;`), log in as admin and call `POST /api/screening/{transactionId}`.
+ORDER BY a.ClientId;
+```
 
 ## API documentation (Swagger)
 
@@ -182,16 +219,13 @@ These are conscious scope decisions.
 - **No regional risk inside a country.** `Client` has only a free-text address. Geography is covered by country-level rules.
 - **Manual screening.** Triggered via `POST /api/screening/{transactionId}`. A background service with a transaction queue is not implemented.
 - **Sub-threshold signals are not saved.** A scoring total below the threshold creates no alert. A real system would route these to a watch queue.
-- **Alert state and audit use separate `SaveChanges` calls**, without a shared DB transaction. If the audit write fails, the alert decision is already saved.
 - **Demo data is tied to `DateTime.Now`.** After a while the 24-hour windows empty out and typologies stop triggering; re-run the simulator.
-- **No logging or integration tests.** Covered by 60 unit tests for rules and domain logic.
+- **Limited integration tests.** They cover the main flows only (auth, access control, alert workflow). Rule logic is covered by 60 unit tests.
+- **Basic logging.** Logs go to the console and local files, without centralized storage.
 
 ## Roadmap
 
 - Background screening service with a transaction queue
-- Shared DB transaction for alert and audit
-- Structured logging
-- Integration tests
 - Watch queue for sub-threshold signals
 - Fuzzy name matching for watchlist screening
 - Ledger for historical balance reconstruction
@@ -199,8 +233,6 @@ These are conscious scope decisions.
 - Real reference data (country risk, FATF lists) instead of synthetic
 - Event-based alert data (store the context snapshot at alert time instead of relying on `DateTime.Now` windows)
 - More typologies and rules, and continued improvements to existing ones
-
-![Tests](https://github.com/AidanaMG/AML-Monitoring-System/actions/workflows/tests.yml/badge.svg)
 
 ## Screenshots
 
