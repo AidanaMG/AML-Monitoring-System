@@ -115,6 +115,9 @@ try
     using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<AmlDbContext>();
+     
+        await db.Database.MigrateAsync();
+
         await ReferenceDataSeeder.SeedAsync(db, CancellationToken.None);
 
         await UserSeeder.SeedAsync(db, CancellationToken.None);
